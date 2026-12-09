@@ -1,29 +1,25 @@
-const express = require('express');
-const cors = require('cors');
-const api = require('./api');
+import { createApp } from './app.js';
+import { loadConfig } from './config.js';
 
-const app = express();
-const port = process.env.PORT || 5000;
+let config;
+try {
+  config = loadConfig();
+} catch (error) {
+  console.error(`Invalid configuration: ${error.message}`);
+  process.exit(1);
+}
 
-app.use(cors());
+const server = createApp(config).listen(config.port, () => {
+  console.log(
+    `Instagram API listening on port ${server.address().port} (${config.nodeEnv})`,
+  );
+});
 
-app.get('/api/user', async (req, res, next) => {
-  try {
-    const { query: { token } } = req;
-    const [profile, media] = await Promise.all([
-      api.getUserProfile(token),
-      api.getRecentMedia(token),
-    ]);
-
-    res.json({
-      profile,
-      media,
-    });
-  } catch (e) {
-    next(e);
-  }
-})
-
-app.listen(port , () => {
-  console.log(`Server listening at port ${port}`)
-})
+// Graceful shutdown: stop accepting connections, let in-flight requests finish, then exit.
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => {
+    console.log(`${signal} received, shutting down`);
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(1), 10_000).unref();
+  });
+}
